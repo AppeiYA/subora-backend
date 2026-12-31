@@ -11,14 +11,16 @@ import (
 var SubscriptionIDPrefix = "sub"
 
 var (
-	ErrInvalidID           = customerrors.NewInternalServerError("empty id in subscription")
-	ErrUserIDRequired      = customerrors.NewBadRequestError("user id is required")
-	ErrNameRequired        = customerrors.NewBadRequestError("name is required")
-	ErrNameTooLong         = customerrors.NewBadRequestError("name is too long")
-	ErrInvalidBillingCycle = customerrors.NewBadRequestError("billing_cycle must be monthly or yearly")
-	ErrInvalidBillingDate  = customerrors.NewBadRequestError("next_billing_date must be a valid date (YYYY-MM-DD)")
-	ErrInvalidCurrency     = customerrors.NewBadRequestError("currency must be USD")
-	ErrInvalidStatus       = customerrors.NewBadRequestError("invalid subscription status")
+	ErrInvalidID            = customerrors.NewInternalServerError("empty id in subscription")
+	ErrUserIDRequired       = customerrors.NewBadRequestError("user id is required")
+	ErrNameRequired         = customerrors.NewBadRequestError("name is required")
+	ErrNameTooLong          = customerrors.NewBadRequestError("name is too long")
+	ErrInvalidBillingCycle  = customerrors.NewBadRequestError("billing_cycle must be monthly or yearly")
+	ErrInvalidBillingDate   = customerrors.NewBadRequestError("next_billing_date must be a valid date (YYYY-MM-DD)")
+	ErrInvalidCurrency      = customerrors.NewBadRequestError("currency must be USD")
+	ErrInvalidStatus        = customerrors.NewBadRequestError("invalid subscription status")
+	ErrCardIDRequired       = customerrors.NewBadRequestError("card_id is required")
+	ErrSubscriptionNotFound = customerrors.NewNotFoundError("subscription not found")
 )
 
 type BillingCycle string
@@ -79,6 +81,7 @@ type Subscription struct {
 	nextBillingDate time.Time
 	isTrial         bool
 	status          Status
+	cardID          *string
 	createdAt       time.Time
 	updatedAt       *time.Time
 }
@@ -136,6 +139,7 @@ func ReconstituteSubscription(
 	status string,
 	createdAt time.Time,
 	updatedAt *time.Time,
+	cardID *string,
 ) (*Subscription, error) {
 	if id == "" {
 		return nil, ErrInvalidID
@@ -170,6 +174,7 @@ func ReconstituteSubscription(
 		nextBillingDate: date,
 		isTrial:         isTrial,
 		status:          parsedStatus,
+		cardID:          cardID,
 		createdAt:       createdAt,
 		updatedAt:       updatedAt,
 	}, nil
@@ -183,8 +188,21 @@ func (s *Subscription) BillingCycle() BillingCycle { return s.billingCycle }
 func (s *Subscription) NextBillingDate() time.Time { return s.nextBillingDate }
 func (s *Subscription) IsTrial() bool              { return s.isTrial }
 func (s *Subscription) Status() Status             { return s.status }
+func (s *Subscription) CardID() *string            { return s.cardID }
 func (s *Subscription) CreatedAt() time.Time       { return s.createdAt }
 func (s *Subscription) UpdatedAt() *time.Time      { return s.updatedAt }
+
+// AssignCard attaches a virtual card to the subscription.
+func (s *Subscription) AssignCard(cardID string) error {
+	cardID = strings.TrimSpace(cardID)
+	if cardID == "" {
+		return ErrCardIDRequired
+	}
+	s.cardID = &cardID
+	now := time.Now().UTC()
+	s.updatedAt = &now
+	return nil
+}
 
 func validateName(name string) (string, error) {
 	name = strings.TrimSpace(name)

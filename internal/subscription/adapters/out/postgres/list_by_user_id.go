@@ -9,7 +9,7 @@ import (
 
 var listSubscriptionsByUserIDQuery = `
 	SELECT id, user_id, name, amount_minor, currency, billing_cycle,
-	       next_billing_date, is_trial, status, created_at, updated_at
+	       next_billing_date, is_trial, status, card_id, created_at, updated_at
 	FROM subscriptions
 	WHERE user_id = $1
 	ORDER BY created_at DESC, id DESC

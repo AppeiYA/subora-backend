@@ -1,23 +1,22 @@
 # Subora Backend
 
-Backend scaffold for Subora. Subora manages free trials and subscriptions. Each
-subscription can have its own virtual card (Vibed Cards API, funded with USDC
-on Solana) that stays frozen until the user wants a charge to go through.
+Backend for Subora. Subora manages free trials and subscriptions. Users pay
+for their own online virtual cards (Vibed Cards API, USDC on Solana) and
+top-ups with customer payment orders. Cards are issued frozen and stay frozen
+until the user unfreezes one for a charge.
 
-This scaffold has the identity flow, a working subscription reference slice and
-the card domain, ports and migration. It has no card endpoints yet.
-
-## What is in the scaffold
+## Modules
 
 | Module | State |
 | --- | --- |
 | `identity` | Register, login, refresh, logout and me. JWT access tokens and rotating refresh sessions in Redis. No invitations or roles. |
-| `subscription` | Domain, ports, migration, Postgres adapter and HTTP adapter. Create and list work end to end. |
-| `card` | Domain, ports, migration and a fake in-memory `CardProvider`. No real Vibed client and no HTTP endpoints yet. |
+| `subscription` | Create and list subscriptions, and attach an owned card with `PUT /subscriptions/{id}/card`. |
+| `card` | Online cards through the Vibed Cards API: pricing, customer payment orders, top-ups, freeze/unfreeze, reveal, verification codes, transactions, webhooks and sandbox simulation routes outside production. |
 
-Tables: `users`, `subscriptions`, `virtual_cards`, `webhook_events`.
+Tables: `users`, `subscriptions`, `virtual_cards`, `card_orders`, `webhook_events`.
 
-The scaffold never stores or logs card numbers, CVVs or one-time codes.
+The API never stores or logs card numbers, CVVs, `details_url`, verification
+codes or raw webhook bodies.
 
 ## Tech stack
 
@@ -67,8 +66,13 @@ Rules the code follows:
 - Domain types have private fields, validating constructors and typed errors.
 - Money is `int64` minor units with a currency. Only `USD` is accepted. No
   floats.
-- IDs use the prefixed generator (`usr-...`, `sub-...`, `vcard-...`).
+- IDs use the prefixed generator (`usr-...`, `sub-...`, `vcard-...`, `cord-...`).
 - Errors and responses use `customerrors` and `response`.
+- Provider calls (Vibed) never run inside a database transaction.
+- Every POST to Vibed carries an `Idempotency-Key`. Card orders save the key
+  before the provider call and reuse it on retry. Freeze and unfreeze derive
+  the key from the card state, so a retry after a timeout reuses it too.
+- The card module uses Vibed **online** cards only (`card_type: "online"`).
 
 ## API
 
@@ -85,12 +89,74 @@ may add `error` and `details[{field, message}]`.
 | `GET /auth/me` | -- | `{id, name, email}` |
 | `GET /subscriptions` | -- | array of subscriptions |
 | `POST /subscriptions` | `name, amount_minor, currency, billing_cycle, next_billing_date, is_trial` | subscription |
+| `PUT /subscriptions/{id}/card` | `card_id` | subscription |
+| `GET /cards/pricing` | -- | online card issue price, fees and minimum (cents) |
+| `POST /cards/orders` | `amount_minor, card_id?` | `{id, status, checkout_url, pay_address, pay_amount, pay_amount_minor, pay_currency, pay_network, expires_at}` |
+| `GET /cards/orders/{id}` | -- | `{id, status, card_id?}` (also reconciles with Vibed) |
+| `GET /cards` | -- | array of `{id, status, last4, balance_minor}` |
+| `GET /cards/{id}` | -- | one card with live balance |
+| `POST /cards/{id}/freeze`, `/unfreeze` | -- | card |
+| `POST /cards/{id}/reveal` | -- | `{number, cvv, expiry, billing_address}` or `{details_url}` |
+| `GET /cards/{id}/codes` | -- | `{codes, wallet_code_status}` |
+| `GET /cards/{id}/transactions` | -- | array of card transactions |
+| `POST /webhooks/vibed` | raw Vibed event JSON | webhook acknowledgement |
 
 Protected routes use `Authorization: Bearer <access_token>`.
 
-A subscription has the POST fields plus `id`, `status`, `created_at`.
-`billing_cycle` is `monthly` or `yearly`. `currency` is `USD`. Dates are
-`YYYY-MM-DD`; timestamps are RFC 3339. `status` starts as `active`.
+A subscription has the POST fields plus `id`, `status`, `card_id` (when set)
+and `created_at`. `billing_cycle` is `monthly` or `yearly`. `currency` is
+`USD`. Dates are `YYYY-MM-DD`; timestamps are RFC 3339. `status` starts as
+`active`.
+
+Card order notes:
+
+- `POST /cards/orders` without `card_id` buys a new online card. With
+  `card_id` it buys a top-up for one of your own cards.
+- `amount_minor` is what goes on the card in cents (minimum 5 USD for online
+  cards). Vibed computes fees and returns the total in `pay_amount` (decimal
+  USD string) and `pay_amount_minor` (cents). No floats are used for money.
+- `pay_amount` is a decimal string, not a JSON number, to follow the repo's
+  no-float money rule. Vibed returns `pay_amount` as a JSON number; the Vibed
+  client converts it to cents with `json.Number`.
+- Order `status` uses Vibed payment statuses after creation: `waiting`,
+  `paid`, `processing`, `completed`, `failed`, `expired`, `underpaid`.
+  `pending` is the local state before Vibed returns a payment ID.
+- Every card and order lookup uses our ID and the logged-in user. Provider
+  IDs are never accepted from the client; another user's card or order
+  answers 404.
+
+### Cards and Vibed
+
+- The server reads prices from `GET /pricing` (`online_card`). Prices are not
+  hard-coded.
+- Users pay for their own card and top-ups with USDC on Solana through
+  Vibed customer payments. Subora does not prepay for them.
+- A card is created after `payment.completed` is confirmed with `GetPayment`,
+  then frozen. `GET /cards/orders/{id}` also reconciles with Vibed, so a
+  missed webhook does not strand a user.
+- One card can be attached to a subscription through
+  `PUT /subscriptions/{id}/card`. The default guard card is shared by trials.
+- `X-Vibed-Signature` (hex HMAC-SHA256 of the raw body) is checked with a
+  constant-time compare before parsing. Events are deduplicated by event ID
+  in `webhook_events` and marked processed only after the work succeeds.
+- Live keys (`vbd_live_`) reject webhook events with `livemode: false`.
+- Reveal and codes responses send `Cache-Control: no-store`, are rate limited
+  by `RATE_LIMIT_CARD_DETAILS_*`, and are excluded from request logging.
+
+### Sandbox simulation routes
+
+These routes exist only when `APP_ENV` is **not** `production`. They are not
+registered at all in production (404):
+
+| Our route | Calls on Vibed |
+| --- | --- |
+| `POST /api/v1/dev/cards/orders/{id}/pay` | `POST /sandbox/payments/{id}/pay` |
+| `POST /api/v1/dev/cards/{id}/transactions` | `POST /sandbox/cards/{id}/transactions` |
+| `POST /api/v1/dev/cards/{id}/activate` | `POST /sandbox/cards/{id}/activate` |
+
+They need a login and ownership checks like the other card routes. The route
+for `POST /sandbox/reset` is never exposed because it wipes everyone's test
+data.
 
 Health check: `GET /api/healthz`.
 API reference: `GET /api/v1/docs` (Scalar) and `GET /api/v1/openapi.yaml`.
@@ -128,7 +194,7 @@ slower. For faster builds, keep it in the Linux home folder, for example
 ### 2. Start PostgreSQL and Redis
 
 ```bash
-docker compose up -d
+docker compose up -d postgres redis
 docker compose ps
 ```
 
@@ -233,8 +299,10 @@ curl -s http://localhost:8080/api/v1/subscriptions \
 
 ### 7. Run the tests
 
-Unit tests cover domain validation and the subscription use cases with mocks.
-They do not need Docker:
+Unit tests cover domain validation, the subscription use cases, the card use
+cases with the fake provider, config validation and the Vibed client against
+`httptest` servers (including timeouts, error mapping and `Retry-After`). They
+do not need Docker:
 
 ```bash
 make test-unit
@@ -244,9 +312,12 @@ This runs `go test -short ./...`.
 
 Integration tests start Postgres 16 and Redis 7 in containers with
 testcontainers-go. They apply the real files in `migrations/`, drive the real
-router and middleware through `httptest`, and test the real Postgres and Redis
-adapters. Docker must be running. On Windows, enable Docker Desktop's WSL
-integration for your Ubuntu distribution, as in step 1.
+router and middleware through `httptest`, test the real Postgres and Redis
+adapters, and run the real Vibed client against a fake Vibed HTTP server. They
+cover card orders, sandbox routes, production route absence, webhooks (bad
+signature, repeated event, another user's card, freeze after issue) and
+provider timeouts. Docker must be running. On Windows, enable Docker Desktop's
+WSL integration for your Ubuntu distribution, as in step 1.
 
 ```bash
 make test-integration
@@ -265,7 +336,63 @@ make test
 CI in `.github/workflows/ci.yml` runs `go vet ./...` and `go test ./...` on
 every push and pull request.
 
-## Docker image
+## Docker
+
+### Run the full stack
+
+The image contains both the API (`/app/api`) and the migration tool
+(`/app/migrate`) plus the migrations in `/app/migrations`.
+
+1. Copy the environment file and fill in the required values:
+
+```bash
+cp .env.example .env
+```
+
+Set `JWT_SECRET`, `VIBED_API_KEY` and `VIBED_WEBHOOK_SECRET` in `.env`. In
+Compose the container host names for Postgres and Redis are set automatically,
+so `DB_HOST` and `REDIS_HOST` in `.env` do not matter for the containers.
+
+2. Build the image and start everything:
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Compose starts four services in order:
+
+- `postgres` - Postgres 16 on port 5432.
+- `redis` - Redis 7 on port 6379.
+- `migrate` - runs `/app/migrate -path /app/migrations up` once and exits.
+  It must finish with code 0 before the API starts.
+- `api` - the API on `http://localhost:8080` (change the host port with
+  `API_PORT` in `.env`). It waits for the health checks of Postgres and Redis
+  and for the migration step.
+
+3. Check the API:
+
+```bash
+curl http://localhost:8080/api/healthz
+```
+
+The API container has a health check on the same endpoint. To see logs or stop:
+
+```bash
+docker compose logs -f api
+docker compose down
+```
+
+`docker compose down` keeps the database and Redis data in named volumes.
+Use `docker compose down -v` to delete the data too.
+
+To run a migration by hand in the stack (for example a rollback by one step):
+
+```bash
+docker compose run --rm migrate -path /app/migrations down
+```
+
+### Run only the image
 
 ```bash
 docker build -t subora-backend .
@@ -273,16 +400,56 @@ docker run --rm -p 8080:8080 --env-file .env subora-backend
 ```
 
 The container expects PostgreSQL and Redis to be reachable from the container
-network (`DB_HOST` and `REDIS_HOST` must point to them).
+network (`DB_HOST` and `REDIS_HOST` must point to them). To run migrations
+with the same image:
+
+```bash
+docker run --rm --env-file .env subora-backend \
+  ./migrate -path /app/migrations up
+```
+
+Make targets: `make docker-up`, `make docker-down`, `make docker-logs`,
+`make docker-build`.
 
 ## Configuration
 
 All config comes from environment variables. See `.env.example` for the full
 list. Required values: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`,
-`REDIS_HOST`, `REDIS_PORT`, `JWT_SECRET`.
+`REDIS_HOST`, `REDIS_PORT`, `JWT_SECRET`, `VIBED_API_KEY`,
+`VIBED_WEBHOOK_SECRET`.
 
 CORS allows the origin in `FRONTEND_BASE_URL`. The default is
 `http://localhost:5173`.
+
+### Vibed keys and secrets
+
+The same code and the same Vibed endpoints (`VIBED_BASE_URL`, default
+`https://vibed.cards/api/v1`) are used in every environment. Only the key
+differs:
+
+| `APP_ENV` | Required key |
+| --- | --- |
+| `development`, `test`, `staging` | `vbd_test_` (sandbox) |
+| `production` | `vbd_live_` (real money) |
+
+The app refuses to start when `VIBED_API_KEY` is missing or has the wrong
+prefix. Never print, log or commit a key. `VIBED_WEBHOOK_SECRET` is required
+for webhook signature checks. `VIBED_REQUEST_TIMEOUT` defaults to `10s`.
+
+### Try the sandbox flow
+
+With the API running with a `vbd_test_` key and `APP_ENV` other than
+`production`:
+
+```bash
+BASE_URL=http://localhost:8080 ./scripts/sandbox_flow.sh
+```
+
+The script registers a user, creates an order, pays it with
+`POST /dev/cards/orders/{id}/pay`, freezes the card, then sends an approved
+purchase with `POST /dev/cards/{id}/transactions`. It prints whether the
+frozen card declined. Do not assume the result: run it with a real sandbox
+key and read the report.
 
 ### Rate limiting behind a hosting proxy
 
@@ -307,13 +474,13 @@ proxy. Restart the app after you change it.
 The proxy must also overwrite `X-Forwarded-For`, not append to a value sent by
 the client. Check your provider's documentation for its proxy IP range.
 
-## Notes and limits of this scaffold
+## Notes and limits
 
-- Card endpoints, use cases and the Postgres card repository are not built
-  yet. `card/ports/out/card_provider.go` defines `CardProvider` (`Issue`,
-  `TopUp`, `Freeze`, `Unfreeze`, `Get`) and `card/adapters/out/fake` is an
-  in-memory fake for local work. The real Vibed client is not written, and no
-  Vibed endpoint or field is invented here.
-- `webhook_events` exists in the migration only; there is no webhook handler
-  yet.
+- Standard cards, Apple Pay / Google Pay and Subora's own fee are not built.
+  Only Vibed online cards are used.
 - There is no worker, telemetry stack, S3, email or analytics.
+- Webhook `card.transaction` and top-up events are acknowledged; customer
+  top-ups made with `POST /payments` arrive as `payment.completed`. Card
+  transactions are read live from Vibed with `GET /cards/{id}/transactions`.
+- The frozen-card decline behavior of the real Vibed sandbox is not assumed;
+  run `scripts/sandbox_flow.sh` with a `vbd_test_` key to see the result.

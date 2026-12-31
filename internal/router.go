@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/AppeiYA/subora-backend/docs"
+	cardhttp "github.com/AppeiYA/subora-backend/internal/card/adapters/in/http"
 	identityhttp "github.com/AppeiYA/subora-backend/internal/identity/adapters/in/http"
 	subscriptionhttp "github.com/AppeiYA/subora-backend/internal/subscription/adapters/in/http"
 )
@@ -19,6 +20,7 @@ func NewRouter(
 	router *gin.RouterGroup,
 	identityHandler *identityhttp.Handler,
 	subscriptionHandler *subscriptionhttp.Handler,
+	cardHandler *cardhttp.Handler,
 	authMiddleware *identityhttp.AuthMiddleware,
 ) error {
 	scalarHTML, err := renderScalarReference()
@@ -38,6 +40,7 @@ func NewRouter(
 
 	identityHandler.Register(v1)
 	subscriptionHandler.Register(v1, authMiddleware.Handle())
+	cardHandler.Register(v1, authMiddleware.Handle())
 
 	return nil
 }

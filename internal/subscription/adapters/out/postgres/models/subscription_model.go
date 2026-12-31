@@ -16,6 +16,7 @@ type SubscriptionModel struct {
 	NextBillingDate time.Time  `db:"next_billing_date"`
 	IsTrial         bool       `db:"is_trial"`
 	Status          string     `db:"status"`
+	CardID          *string    `db:"card_id"`
 	CreatedAt       time.Time  `db:"created_at"`
 	UpdatedAt       *time.Time `db:"updated_at"`
 }
@@ -33,6 +34,7 @@ func (m SubscriptionModel) ToDomain() (*domain.Subscription, error) {
 		m.Status,
 		m.CreatedAt,
 		m.UpdatedAt,
+		m.CardID,
 	)
 }
 
@@ -53,6 +55,7 @@ func FromDomain(subscription *domain.Subscription) *SubscriptionModel {
 		NextBillingDate: subscription.NextBillingDate(),
 		IsTrial:         subscription.IsTrial(),
 		Status:          subscription.Status().Value(),
+		CardID:          subscription.CardID(),
 		CreatedAt:       subscription.CreatedAt(),
 		UpdatedAt:       updatedAt,
 	}

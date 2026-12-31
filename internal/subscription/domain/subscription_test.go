@@ -128,7 +128,7 @@ func TestReconstituteSubscription_InvalidStatus(t *testing.T) {
 	t.Parallel()
 
 	_, err := ReconstituteSubscription(
-		"sub-1", "usr-1", "Plan", 1000, "USD", "monthly", date(t), false, "bogus", time.Now(), nil,
+		"sub-1", "usr-1", "Plan", 1000, "USD", "monthly", date(t), false, "bogus", time.Now(), nil, nil,
 	)
 	if !errors.Is(err, ErrInvalidStatus) {
 		t.Fatalf("expected ErrInvalidStatus, got %v", err)

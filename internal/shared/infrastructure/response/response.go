@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -75,6 +76,9 @@ func ErrorWithDetails(
 func ErrorFrom(c *gin.Context, err error) {
 	var customErr *customerrors.CustomError
 	if errors.As(err, &customErr) {
+		if customErr.RetryAfterSeconds > 0 {
+			c.Header("Retry-After", strconv.Itoa(customErr.RetryAfterSeconds))
+		}
 		Error(c, customErr.Message, customErr.Code, nil)
 		return
 	}

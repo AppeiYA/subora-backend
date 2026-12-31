@@ -17,6 +17,7 @@ func (a *App) buildSubscription(
 	txManager *db.TransactionManager,
 ) *subscription.SubscriptionModule {
 	subscriptionRepository := subscriptionpostgres.NewSubscriptionRepository(baseRepo)
+	cardChecker := subscriptionpostgres.NewCardChecker(baseRepo)
 
 	createSubscriptionUsecase := subscriptionusecase.NewCreateSubscriptionUsecase(
 		subscriptionRepository,
@@ -24,8 +25,9 @@ func (a *App) buildSubscription(
 		txManager,
 	)
 	listSubscriptionsUsecase := subscriptionusecase.NewListSubscriptionsUsecase(subscriptionRepository)
+	assignCardUsecase := subscriptionusecase.NewAssignCardUsecase(subscriptionRepository, cardChecker, txManager)
 
-	portIn := subscriptionin.NewPortIn(createSubscriptionUsecase, listSubscriptionsUsecase)
+	portIn := subscriptionin.NewPortIn(createSubscriptionUsecase, listSubscriptionsUsecase, assignCardUsecase)
 	handler := subscriptionhttp.NewHandler(portIn)
 
 	return subscription.NewSubscriptionModule(portIn, handler)
