@@ -1,0 +1,189 @@
+openapi: 3.0.3
+info:
+  title: Subora API
+  version: 1.0.0
+  description: Subora manages free trials, subscriptions and their virtual cards.
+servers:
+  - url: /api/v1
+paths:
+  /auth/register:
+    post:
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "201":
+          description: User registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserEnvelope" }
+        "400": { description: Validation error }
+        "409": { description: Email already exists }
+  /auth/login:
+    post:
+      summary: Log in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Access and refresh tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenEnvelope" }
+        "401": { description: Invalid credentials }
+  /auth/refresh:
+    post:
+      summary: Rotate a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200":
+          description: New access and refresh tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenEnvelope" }
+        "401": { description: Invalid refresh token }
+  /auth/logout:
+    post:
+      summary: Log out
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: Logged out }
+  /auth/me:
+    get:
+      summary: Current user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserEnvelope" }
+        "401": { description: Unauthorized }
+  /subscriptions:
+    get:
+      summary: List the current user's subscriptions
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Subscriptions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SubscriptionListEnvelope" }
+        "401": { description: Unauthorized }
+    post:
+      summary: Create a subscription
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSubscription" }
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SubscriptionEnvelope" }
+        "400": { description: Validation error }
+        "401": { description: Unauthorized }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+    UserEnvelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: "#/components/schemas/User" }
+    TokenEnvelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            access_token: { type: string }
+            refresh_token: { type: string }
+    CreateSubscription:
+      type: object
+      required: [name, amount_minor, currency, billing_cycle, next_billing_date]
+      properties:
+        name: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string, enum: [USD] }
+        billing_cycle: { type: string, enum: [monthly, yearly] }
+        next_billing_date: { type: string, format: date }
+        is_trial: { type: boolean }
+    Subscription:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string, enum: [USD] }
+        billing_cycle: { type: string, enum: [monthly, yearly] }
+        next_billing_date: { type: string, format: date }
+        is_trial: { type: boolean }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+    SubscriptionEnvelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: "#/components/schemas/Subscription" }
+    SubscriptionListEnvelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Subscription" }
