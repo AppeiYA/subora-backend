@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"strings"
 	"unicode"
 
 	customerrors "github.com/AppeiYA/subora-backend/internal/shared/infrastructure/errors"
@@ -9,7 +8,7 @@ import (
 
 var (
 	ErrPasswordIsRequired = customerrors.NewBadRequestError("password is required")
-	ErrInvalidPassword    = customerrors.NewBadRequestError("password must be at least 8 characters long, contain at least one uppercase letter, one lowercase letter, one number and one special character")
+	ErrInvalidPassword    = customerrors.NewBadRequestError("password must be at least 8 characters long, contain at least one uppercase letter, one lowercase letter, one number and one special character (any punctuation or symbol)")
 )
 
 type Password struct {
@@ -38,7 +37,6 @@ func isValidPassword(password string) bool {
 	}
 
 	var hasLower, hasUpper, hasDigit, hasSpecial bool
-	specialChars := "@$!%*?&"
 
 	for _, ch := range password {
 		switch {
@@ -48,7 +46,7 @@ func isValidPassword(password string) bool {
 			hasUpper = true
 		case unicode.IsDigit(ch):
 			hasDigit = true
-		case strings.ContainsRune(specialChars, ch):
+		case unicode.IsPunct(ch) || unicode.IsSymbol(ch):
 			hasSpecial = true
 		}
 	}

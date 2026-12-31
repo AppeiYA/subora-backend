@@ -1,4 +1,4 @@
-.PHONY: run test migrate-up migrate-down build
+.PHONY: run test test-unit test-integration migrate-up migrate-down build
 
 MIGRATE_DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/subora?sslmode=disable
 
@@ -8,6 +8,12 @@ run:
 test:
 	go vet ./...
 	go test ./...
+
+test-unit:
+	go test -short ./...
+
+test-integration:
+	go test -count=1 ./tests/...
 
 build:
 	go build -o bin/api ./cmd/api

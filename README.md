@@ -169,13 +169,39 @@ your database differs:
 make migrate-up MIGRATE_DATABASE_URL="postgres://user:pass@localhost:5432/subora?sslmode=disable"
 ```
 
+#### Migrations against a hosted database
+
+Use the connection URL from your hosting provider and enable TLS. Most hosted
+PostgreSQL providers need `sslmode=require` (some need `verify-full` with a CA
+file). Keep the URL in an environment variable or in your shell only. Do not
+commit it.
+
+```bash
+export MIGRATE_DATABASE_URL="postgres://USER:PASSWORD@HOST:5432/DBNAME?sslmode=require"
+make migrate-up
+```
+
+If the password has special characters such as `@`, `:`, `/` or `#`, URL-encode
+them first. To roll back one migration on a hosted database, run
+`make migrate-down` with the same variable. To check the current version:
+
+```bash
+go run ./cmd/migrate -path migrations -database "$MIGRATE_DATABASE_URL" version
+```
+
+Run migrations before you start the new API version. Providers such as Render,
+Railway and Fly.io can run a one-off command with the same variable. The app
+itself does not run migrations on start.
+
 ### 5. Run the API
 
 ```bash
 make run
 ```
 
-The server listens on `:8080`. Check it:
+The server listens on `:8080` by default. If `SERVER_PORT` is unset, it uses
+`":" + PORT`, which hosting platforms usually set. The Docker health check
+tests the same port. Check it:
 
 ```bash
 curl http://localhost:8080/api/healthz
@@ -207,13 +233,37 @@ curl -s http://localhost:8080/api/v1/subscriptions \
 
 ### 7. Run the tests
 
+Unit tests cover domain validation and the subscription use cases with mocks.
+They do not need Docker:
+
+```bash
+make test-unit
+```
+
+This runs `go test -short ./...`.
+
+Integration tests start Postgres 16 and Redis 7 in containers with
+testcontainers-go. They apply the real files in `migrations/`, drive the real
+router and middleware through `httptest`, and test the real Postgres and Redis
+adapters. Docker must be running. On Windows, enable Docker Desktop's WSL
+integration for your Ubuntu distribution, as in step 1.
+
+```bash
+make test-integration
+```
+
+This runs `go test -count=1 ./tests/...`. The containers start once per
+package in `TestMain` and stop when the tests finish. Integration tests skip
+when `-short` is used.
+
+Run everything (vet, unit tests and integration tests):
+
 ```bash
 make test
 ```
 
-This runs `go vet ./...` and `go test ./...`. The tests cover domain
-validation and the subscription use cases with mocks. They do not need a
-database or Redis.
+CI in `.github/workflows/ci.yml` runs `go vet ./...` and `go test ./...` on
+every push and pull request.
 
 ## Docker image
 
@@ -230,6 +280,32 @@ network (`DB_HOST` and `REDIS_HOST` must point to them).
 All config comes from environment variables. See `.env.example` for the full
 list. Required values: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`,
 `REDIS_HOST`, `REDIS_PORT`, `JWT_SECRET`.
+
+CORS allows the origin in `FRONTEND_BASE_URL`. The default is
+`http://localhost:5173`.
+
+### Rate limiting behind a hosting proxy
+
+The rate limiter keys on the client IP. Behind a reverse proxy or hosting
+platform, the socket IP is the proxy, not the user. Set
+`RATE_LIMIT_TRUSTED_PROXIES` to the proxy IPs or CIDRs so Gin reads the real
+client IP from `X-Forwarded-For`:
+
+```bash
+# One proxy
+RATE_LIMIT_TRUSTED_PROXIES=203.0.113.10
+
+# A proxy range
+RATE_LIMIT_TRUSTED_PROXIES=10.0.0.0/8,203.0.113.0/24
+```
+
+Never trust all addresses. Do not use `0.0.0.0/0`, `::/0` or `*`. If any client
+can set `X-Forwarded-For`, it can bypass the rate limit by sending a new fake
+IP on each request. Leave the variable empty when the app is not behind a
+proxy. Restart the app after you change it.
+
+The proxy must also overwrite `X-Forwarded-For`, not append to a value sent by
+the client. Check your provider's documentation for its proxy IP range.
 
 ## Notes and limits of this scaffold
 

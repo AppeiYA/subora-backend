@@ -6,6 +6,6 @@ type FrontendConfig struct {
 
 func LoadFrontendConfig() (*FrontendConfig, error) {
 	return &FrontendConfig{
-		BaseURL: getEnv("FRONTEND_BASE_URL", "http://localhost:3000"),
+		BaseURL: getEnv("FRONTEND_BASE_URL", "http://localhost:5173"),
 	}, nil
 }

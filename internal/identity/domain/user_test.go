@@ -124,6 +124,31 @@ func TestNewPassword(t *testing.T) {
 	}
 }
 
+func TestNewPassword_AcceptsAnyPunctuationOrSymbol(t *testing.T) {
+	t.Parallel()
+
+	valid := []string{
+		"Pass-word1",
+		"Pass_word1",
+		"Pass.word1",
+		"Pass+word1",
+		"Pass=word1",
+		"Pass~word1",
+		"Pass#word1",
+		"Pass(word1)",
+		"Pass€word1",
+	}
+	for _, password := range valid {
+		if _, err := NewPassword(password); err != nil {
+			t.Errorf("NewPassword(%q): expected valid password, got %v", password, err)
+		}
+	}
+
+	if _, err := NewPassword("Pass word1"); !errors.Is(err, ErrInvalidPassword) {
+		t.Errorf("password with only a space as special character: expected ErrInvalidPassword, got %v", err)
+	}
+}
+
 func TestReconstituteUser_InvalidStatus(t *testing.T) {
 	t.Parallel()
 

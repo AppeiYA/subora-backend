@@ -83,35 +83,8 @@ func (a *App) Run() error {
 		}
 	}()
 
-	router := gin.New()
-	if err := router.SetTrustedProxies(cfg.RateLimit.TrustedProxies); err != nil {
-		return err
-	}
-	router.Use(logger.GinLogger(appLogger), logger.GinRecovery(appLogger))
-	router.Use(corsMiddleware(cfg.Frontend.BaseURL))
-	router.Use(requestBodyLimit())
-	api := router.Group("/api")
-
-	api.GET("/healthz", func(c *gin.Context) {
-		response.Success(c, "OK", http.StatusOK, nil)
-	})
-
-	txManager := db.NewTransactionManager(database)
-	baseRepo := db.NewRepository(database)
-	accessTokenService := jwtadapter.NewJWTService(cfg.JWT)
-	idGen := &generator.IDGenerator{}
-
-	identityModule := a.buildIdentity(cfg, baseRepo, redisClient, accessTokenService, idGen)
-	subscriptionModule := a.buildSubscription(baseRepo, idGen, txManager)
-	cardModule := a.buildCard(fake.NewCardProvider())
-	_ = cardModule
-
-	if err := NewRouter(
-		api,
-		identityModule.Handler(),
-		subscriptionModule.Handler(),
-		identityModule.AuthMiddleware(),
-	); err != nil {
+	router, err := BuildRouter(cfg, database, redisClient)
+	if err != nil {
 		return err
 	}
 
@@ -142,4 +115,46 @@ func (a *App) Run() error {
 	}
 
 	return runErr
+}
+
+// BuildRouter builds the HTTP router from config and the open connections.
+// App.Run uses it to serve traffic, and integration tests use it to drive the
+// real routes and middleware through httptest.
+func BuildRouter(cfg *config.Config, database *db.DB, redisClient *redis.Redis) (*gin.Engine, error) {
+	appLogger := slog.Default()
+
+	router := gin.New()
+	if err := router.SetTrustedProxies(cfg.RateLimit.TrustedProxies); err != nil {
+		return nil, err
+	}
+	router.Use(logger.GinLogger(appLogger), logger.GinRecovery(appLogger))
+	router.Use(corsMiddleware(cfg.Frontend.BaseURL))
+	router.Use(requestBodyLimit())
+	api := router.Group("/api")
+
+	api.GET("/healthz", func(c *gin.Context) {
+		response.Success(c, "OK", http.StatusOK, nil)
+	})
+
+	txManager := db.NewTransactionManager(database)
+	baseRepo := db.NewRepository(database)
+	accessTokenService := jwtadapter.NewJWTService(cfg.JWT)
+	idGen := &generator.IDGenerator{}
+
+	app := &App{}
+	identityModule := app.buildIdentity(cfg, baseRepo, redisClient, accessTokenService, idGen)
+	subscriptionModule := app.buildSubscription(baseRepo, idGen, txManager)
+	cardModule := app.buildCard(fake.NewCardProvider())
+	_ = cardModule
+
+	if err := NewRouter(
+		api,
+		identityModule.Handler(),
+		subscriptionModule.Handler(),
+		identityModule.AuthMiddleware(),
+	); err != nil {
+		return nil, err
+	}
+
+	return router, nil
 }

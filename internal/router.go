@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
 	scalar "github.com/MarceloPetrucio/go-scalar-api-reference"
@@ -98,15 +97,4 @@ func renderScalarReference() (string, error) {
 	}
 
 	return html, nil
-}
-
-func apiBasePath(apiBaseURL string) string {
-	base := strings.TrimSpace(apiBaseURL)
-	if parsed, err := url.Parse(base); err == nil && parsed.Scheme != "" {
-		base = parsed.Path
-	}
-	if base == "" {
-		base = "/api/v1"
-	}
-	return strings.TrimRight(base, "/")
 }

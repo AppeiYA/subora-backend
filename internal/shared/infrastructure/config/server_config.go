@@ -1,6 +1,10 @@
 package config
 
-import "time"
+import (
+	"os"
+	"strings"
+	"time"
+)
 
 type ServerConfig struct {
 	Address      string
@@ -9,8 +13,25 @@ type ServerConfig struct {
 	IdleTimeout  time.Duration
 }
 
+// loadServerAddress returns SERVER_PORT when it is set. Otherwise it uses
+// ":" + PORT, which is what hosting platforms usually provide. When neither
+// is set it uses ":8080".
+func loadServerAddress() string {
+	if address, ok := os.LookupEnv("SERVER_PORT"); ok && strings.TrimSpace(address) != "" {
+		return strings.TrimSpace(address)
+	}
+	if port, ok := os.LookupEnv("PORT"); ok && strings.TrimSpace(port) != "" {
+		port = strings.TrimSpace(port)
+		if strings.HasPrefix(port, ":") {
+			return port
+		}
+		return ":" + port
+	}
+	return ":8080"
+}
+
 func LoadServerConfig() (*ServerConfig, error) {
-	address := getEnv("SERVER_PORT", ":8080")
+	address := loadServerAddress()
 
 	readTimeout, err := getTimeDurationEnv("SERVER_READ_TIMEOUT", 5*time.Second)
 	if err != nil {
