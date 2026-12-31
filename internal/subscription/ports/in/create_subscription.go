@@ -26,6 +26,7 @@ type SubscriptionResponse struct {
 	NextBillingDate string    `json:"next_billing_date"`
 	IsTrial         bool      `json:"is_trial"`
 	Status          string    `json:"status"`
+	CardID          *string   `json:"card_id,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 

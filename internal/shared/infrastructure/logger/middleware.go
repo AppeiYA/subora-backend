@@ -25,6 +25,12 @@ func GinLogger(l *slog.Logger) gin.HandlerFunc {
 			route = c.Request.URL.Path
 		}
 
+		// Card details and verification codes must not appear in request or
+		// response logs.
+		if isSensitiveRoute(route) {
+			return
+		}
+
 		status := c.Writer.Status()
 
 		attrs := []any{
@@ -60,6 +66,16 @@ func GinLogger(l *slog.Logger) gin.HandlerFunc {
 			l.InfoContext(ctx, "http request completed", attrs...)
 		}
 	}
+}
+
+var sensitiveRoutes = map[string]struct{}{
+	"/api/v1/cards/:id/reveal": {},
+	"/api/v1/cards/:id/codes":  {},
+}
+
+func isSensitiveRoute(route string) bool {
+	_, ok := sensitiveRoutes[route]
+	return ok
 }
 
 // GinRecovery returns a gin.HandlerFunc middleware that recovers from panics,

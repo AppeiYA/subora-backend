@@ -1,4 +1,4 @@
-.PHONY: run test test-unit test-integration migrate-up migrate-down build
+.PHONY: run test test-unit test-integration migrate-up migrate-down build docker-build docker-up docker-down docker-logs
 
 MIGRATE_DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/subora?sslmode=disable
 
@@ -23,3 +23,15 @@ migrate-up:
 
 migrate-down:
 	go run ./cmd/migrate -path migrations -database "$(MIGRATE_DATABASE_URL)" down
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f api

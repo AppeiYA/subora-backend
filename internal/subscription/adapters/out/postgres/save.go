@@ -10,11 +10,11 @@ import (
 var saveSubscriptionQuery = `
 	INSERT INTO subscriptions (
 		id, user_id, name, amount_minor, currency, billing_cycle,
-		next_billing_date, is_trial, status, created_at, updated_at
+		next_billing_date, is_trial, status, card_id, created_at, updated_at
 	)
 	VALUES (
 		:id, :user_id, :name, :amount_minor, :currency, :billing_cycle,
-		:next_billing_date, :is_trial, :status, :created_at, :updated_at
+		:next_billing_date, :is_trial, :status, :card_id, :created_at, :updated_at
 	)
 `
 

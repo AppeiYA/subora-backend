@@ -23,6 +23,7 @@ type testEnv struct {
 	suite  *testutil.Suite
 	cfg    *config.Config
 	router *gin.Engine
+	vibed  *fakeVibed
 }
 
 var env *testEnv
@@ -37,6 +38,7 @@ func TestMain(m *testing.M) {
 
 	gin.SetMode(gin.TestMode)
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	_ = io.Discard
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	suite, err := testutil.StartSuite(ctx, migrationsPath)
@@ -46,9 +48,11 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	cfg := testConfig(suite)
+	vibedFake := newFakeVibed()
+	cfg := testConfig(suite, vibedFake.BaseURL())
 	router, err := app.BuildRouter(cfg, suite.Database.DB, suite.Redis.Redis)
 	if err != nil {
+		vibedFake.Close()
 		_ = suite.Close()
 		fmt.Fprintf(os.Stderr, "build router: %v\n", err)
 		os.Exit(1)
@@ -58,10 +62,12 @@ func TestMain(m *testing.M) {
 		suite:  suite,
 		cfg:    cfg,
 		router: router,
+		vibed:  vibedFake,
 	}
 
 	code := m.Run()
 
+	vibedFake.Close()
 	if err := suite.Close(); err != nil && code == 0 {
 		fmt.Fprintf(os.Stderr, "close integration test suite: %v\n", err)
 		code = 1
@@ -69,7 +75,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func testConfig(suite *testutil.Suite) *config.Config {
+func testConfig(suite *testutil.Suite, vibedBaseURL string) *config.Config {
 	return &config.Config{
 		App:    config.AppConfig{Env: config.TestEnv},
 		API:    config.APIConfig{BaseURL: "/api/v1"},
@@ -86,21 +92,30 @@ func testConfig(suite *testutil.Suite) *config.Config {
 		},
 		Frontend: config.FrontendConfig{BaseURL: "http://localhost:5173"},
 		RateLimit: config.RateLimitConfig{
-			RegisterLimit:  5,
-			RegisterWindow: 15 * time.Minute,
-			LoginLimit:     5,
-			LoginWindow:    15 * time.Minute,
-			RefreshLimit:   10,
-			RefreshWindow:  time.Minute,
-			LogoutLimit:    20,
-			LogoutWindow:   time.Minute,
+			RegisterLimit:     5,
+			RegisterWindow:    15 * time.Minute,
+			LoginLimit:        5,
+			LoginWindow:       15 * time.Minute,
+			RefreshLimit:      10,
+			RefreshWindow:     time.Minute,
+			LogoutLimit:       20,
+			LogoutWindow:      time.Minute,
+			CardDetailsLimit:  10,
+			CardDetailsWindow: time.Minute,
 		},
 		Log: config.LogConfig{Level: "error", Format: "text"},
+		Vibed: config.VibedConfig{
+			BaseURL:        vibedBaseURL,
+			APIKey:         "vbd_test_integration_key",
+			WebhookSecret:  testWebhookSecret,
+			RequestTimeout: 2 * time.Second,
+		},
 	}
 }
 
-// resetState clears Postgres tables and flushes Redis before each test.
-// Tests in this package share one database and must not run in parallel.
+// resetState clears Postgres tables, flushes Redis and resets the fake Vibed
+// server before each test. Tests in this package share one database and must
+// not run in parallel.
 func resetState(t *testing.T) {
 	t.Helper()
 
@@ -110,4 +125,5 @@ func resetState(t *testing.T) {
 	if err := env.suite.Reset(ctx); err != nil {
 		t.Fatalf("reset test state: %v", err)
 	}
+	env.vibed.Reset()
 }

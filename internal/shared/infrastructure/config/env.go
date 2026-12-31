@@ -10,4 +10,5 @@ type Config struct {
 	Frontend  FrontendConfig
 	RateLimit RateLimitConfig
 	Log       LogConfig
+	Vibed     VibedConfig
 }

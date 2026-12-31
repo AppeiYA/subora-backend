@@ -20,4 +20,5 @@ func (h *Handler) Register(router *gin.RouterGroup, authMiddleware gin.HandlerFu
 	subscriptions := router.Group("/subscriptions", authMiddleware)
 	subscriptions.GET("", h.list)
 	subscriptions.POST("", h.create)
+	subscriptions.PUT("/:id/card", h.assignCard)
 }

@@ -5,6 +5,8 @@ import "net/http"
 type CustomError struct {
 	Message string
 	Code    int
+	// RetryAfterSeconds is sent as the Retry-After header when it is positive.
+	RetryAfterSeconds int
 }
 
 func (e *CustomError) Error() string {
@@ -15,6 +17,16 @@ func NewCustomError(message string, code int) *CustomError {
 	return &CustomError{
 		Message: message,
 		Code:    code,
+	}
+}
+
+// NewRetryAfterError is a custom error that also tells the client how many
+// seconds to wait before retrying.
+func NewRetryAfterError(message string, code, retryAfterSeconds int) *CustomError {
+	return &CustomError{
+		Message:           message,
+		Code:              code,
+		RetryAfterSeconds: retryAfterSeconds,
 	}
 }
 

@@ -7,15 +7,17 @@ import (
 )
 
 type RateLimitConfig struct {
-	RegisterLimit  int
-	RegisterWindow time.Duration
-	LoginLimit     int
-	LoginWindow    time.Duration
-	RefreshLimit   int
-	RefreshWindow  time.Duration
-	LogoutLimit    int
-	LogoutWindow   time.Duration
-	TrustedProxies []string
+	RegisterLimit     int
+	RegisterWindow    time.Duration
+	LoginLimit        int
+	LoginWindow       time.Duration
+	RefreshLimit      int
+	RefreshWindow     time.Duration
+	LogoutLimit       int
+	LogoutWindow      time.Duration
+	CardDetailsLimit  int
+	CardDetailsWindow time.Duration
+	TrustedProxies    []string
 }
 
 func LoadRateLimitConfig() (*RateLimitConfig, error) {
@@ -51,6 +53,14 @@ func LoadRateLimitConfig() (*RateLimitConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	cardDetailsLimit, err := getIntEnv("RATE_LIMIT_CARD_DETAILS_MAX", 10)
+	if err != nil {
+		return nil, err
+	}
+	cardDetailsWindow, err := getTimeDurationEnv("RATE_LIMIT_CARD_DETAILS_WINDOW", time.Minute)
+	if err != nil {
+		return nil, err
+	}
 
 	values := getEnv("RATE_LIMIT_TRUSTED_PROXIES", "")
 	proxies := make([]string, 0)
@@ -61,22 +71,24 @@ func LoadRateLimitConfig() (*RateLimitConfig, error) {
 		}
 	}
 
-	if registerLimit <= 0 || loginLimit <= 0 || refreshLimit <= 0 || logoutLimit <= 0 {
+	if registerLimit <= 0 || loginLimit <= 0 || refreshLimit <= 0 || logoutLimit <= 0 || cardDetailsLimit <= 0 {
 		return nil, fmt.Errorf("rate limit maximums must be positive")
 	}
-	if registerWindow <= 0 || loginWindow <= 0 || refreshWindow <= 0 || logoutWindow <= 0 {
+	if registerWindow <= 0 || loginWindow <= 0 || refreshWindow <= 0 || logoutWindow <= 0 || cardDetailsWindow <= 0 {
 		return nil, fmt.Errorf("rate limit windows must be positive")
 	}
 
 	return &RateLimitConfig{
-		RegisterLimit:  registerLimit,
-		RegisterWindow: registerWindow,
-		LoginLimit:     loginLimit,
-		LoginWindow:    loginWindow,
-		RefreshLimit:   refreshLimit,
-		RefreshWindow:  refreshWindow,
-		LogoutLimit:    logoutLimit,
-		LogoutWindow:   logoutWindow,
-		TrustedProxies: proxies,
+		RegisterLimit:     registerLimit,
+		RegisterWindow:    registerWindow,
+		LoginLimit:        loginLimit,
+		LoginWindow:       loginWindow,
+		RefreshLimit:      refreshLimit,
+		RefreshWindow:     refreshWindow,
+		LogoutLimit:       logoutLimit,
+		LogoutWindow:      logoutWindow,
+		CardDetailsLimit:  cardDetailsLimit,
+		CardDetailsWindow: cardDetailsWindow,
+		TrustedProxies:    proxies,
 	}, nil
 }

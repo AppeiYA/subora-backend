@@ -15,6 +15,10 @@ type createSubscriptionRequest struct {
 	IsTrial         bool   `json:"is_trial"`
 }
 
+type assignCardRequest struct {
+	CardID string `json:"card_id" binding:"required"`
+}
+
 type Subscription struct {
 	ID              string    `json:"id"`
 	Name            string    `json:"name"`
@@ -24,6 +28,7 @@ type Subscription struct {
 	NextBillingDate string    `json:"next_billing_date"`
 	IsTrial         bool      `json:"is_trial"`
 	Status          string    `json:"status"`
+	CardID          *string   `json:"card_id,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 
@@ -37,6 +42,7 @@ func toJSON(sub subscriptionin.SubscriptionResponse) Subscription {
 		NextBillingDate: sub.NextBillingDate,
 		IsTrial:         sub.IsTrial,
 		Status:          sub.Status,
+		CardID:          sub.CardID,
 		CreatedAt:       sub.CreatedAt,
 	}
 }

@@ -15,6 +15,7 @@ func toResponse(subscription *domain.Subscription) subscriptionin.SubscriptionRe
 		NextBillingDate: subscription.NextBillingDate().Format(dateLayout),
 		IsTrial:         subscription.IsTrial(),
 		Status:          subscription.Status().Value(),
+		CardID:          subscription.CardID(),
 		CreatedAt:       subscription.CreatedAt(),
 	}
 }

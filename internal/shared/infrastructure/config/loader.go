@@ -52,6 +52,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	vibedConfig, err := LoadVibedConfig(appConfig.Env)
+	if err != nil {
+		return nil, err
+	}
+
 	logConfig, err := LoadLogConfig(appConfig.Env)
 	if err != nil {
 		return nil, err
@@ -67,5 +72,6 @@ func Load() (*Config, error) {
 		Frontend:  *frontendConfig,
 		RateLimit: *rateLimitConfig,
 		Log:       *logConfig,
+		Vibed:     *vibedConfig,
 	}, nil
 }

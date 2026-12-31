@@ -36,15 +36,16 @@ type tokenData struct {
 }
 
 type subscriptionData struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	AmountMinor     int64  `json:"amount_minor"`
-	Currency        string `json:"currency"`
-	BillingCycle    string `json:"billing_cycle"`
-	NextBillingDate string `json:"next_billing_date"`
-	IsTrial         bool   `json:"is_trial"`
-	Status          string `json:"status"`
-	CreatedAt       string `json:"created_at"`
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	AmountMinor     int64   `json:"amount_minor"`
+	Currency        string  `json:"currency"`
+	BillingCycle    string  `json:"billing_cycle"`
+	NextBillingDate string  `json:"next_billing_date"`
+	IsTrial         bool    `json:"is_trial"`
+	Status          string  `json:"status"`
+	CardID          *string `json:"card_id"`
+	CreatedAt       string  `json:"created_at"`
 }
 
 const testPassword = "Password123$"

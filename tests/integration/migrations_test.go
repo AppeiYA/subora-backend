@@ -17,17 +17,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	dsn := env.suite.Database.DSN
 	path := migrationsPath
 
-	expectedTables := []string{"users", "subscriptions", "virtual_cards", "webhook_events"}
+	expectedTables := []string{"users", "subscriptions", "virtual_cards", "webhook_events", "card_orders"}
 
 	// Start from a fully migrated database.
 	version, dirty, err := testutil.MigrationVersion(dsn, path)
 	if err != nil {
 		t.Fatalf("read migration version: %v", err)
 	}
-	if version != 3 || dirty {
-		t.Fatalf("initial migration state = version %d dirty %t, want version 3 dirty false", version, dirty)
+	if version != 4 || dirty {
+		t.Fatalf("initial migration state = version %d dirty %t, want version 4 dirty false", version, dirty)
 	}
 	assertTablesExist(t, ctx, expectedTables, true)
+	assertColumnExists(t, ctx, "virtual_cards", "subscription_id", false)
+	assertColumnExists(t, ctx, "virtual_cards", "last4", true)
+	assertColumnExists(t, ctx, "subscriptions", "card_id", true)
 
 	// Roll all the way down.
 	if err := testutil.RollbackAllMigrations(dsn, path); err != nil {
@@ -50,10 +53,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read migration version after second up: %v", err)
 	}
-	if version != 3 || dirty {
-		t.Fatalf("migration state after second up = version %d dirty %t, want version 3 dirty false", version, dirty)
+	if version != 4 || dirty {
+		t.Fatalf("migration state after second up = version %d dirty %t, want version 4 dirty false", version, dirty)
 	}
 	assertTablesExist(t, ctx, expectedTables, true)
+	assertColumnExists(t, ctx, "virtual_cards", "subscription_id", false)
+	assertColumnExists(t, ctx, "subscriptions", "card_id", true)
 }
 
 func assertTablesExist(t *testing.T, ctx context.Context, tables []string, want bool) {
@@ -74,5 +79,24 @@ func assertTablesExist(t *testing.T, ctx context.Context, tables []string, want 
 		if exists != want {
 			t.Fatalf("table %s exists = %t, want %t", table, exists, want)
 		}
+	}
+}
+
+func assertColumnExists(t *testing.T, ctx context.Context, table, column string, want bool) {
+	t.Helper()
+
+	var count int
+	if err := env.suite.Database.DB.Conn().GetContext(
+		ctx,
+		&count,
+		`SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+		table,
+		column,
+	); err != nil {
+		t.Fatalf("check column %s.%s: %v", table, column, err)
+	}
+	exists := count == 1
+	if exists != want {
+		t.Fatalf("column %s.%s exists = %t, want %t", table, column, exists, want)
 	}
 }

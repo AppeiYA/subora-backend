@@ -12,7 +12,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/AppeiYA/subora-backend/internal/card/adapters/out/fake"
 	jwtadapter "github.com/AppeiYA/subora-backend/internal/identity/adapters/out/jwt"
 	"github.com/AppeiYA/subora-backend/internal/shared/infrastructure/config"
 	"github.com/AppeiYA/subora-backend/internal/shared/infrastructure/db"
@@ -144,17 +143,21 @@ func BuildRouter(cfg *config.Config, database *db.DB, redisClient *redis.Redis) 
 	app := &App{}
 	identityModule := app.buildIdentity(cfg, baseRepo, redisClient, accessTokenService, idGen)
 	subscriptionModule := app.buildSubscription(baseRepo, idGen, txManager)
-	cardModule := app.buildCard(fake.NewCardProvider())
-	_ = cardModule
+	cardModule, err := app.buildCard(cfg, baseRepo, txManager, idGen, redisClient)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := NewRouter(
 		api,
 		identityModule.Handler(),
 		subscriptionModule.Handler(),
+		cardModule.Handler(),
 		identityModule.AuthMiddleware(),
 	); err != nil {
 		return nil, err
 	}
+	cardModule.WebhookHandler().Register(router)
 
 	return router, nil
 }

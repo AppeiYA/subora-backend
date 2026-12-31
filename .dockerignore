@@ -1,4 +1,9 @@
 .git
+.github
 .env
+.env.*
 bin
 var
+dump.rdb
+tests
+*.md
