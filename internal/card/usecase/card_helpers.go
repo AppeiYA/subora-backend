@@ -123,6 +123,30 @@ func refreshCard(
 	cards cardout.CardRepository,
 	card *domain.VirtualCard,
 ) (*cardout.ProviderCard, error) {
+	return syncCard(ctx, provider, cards, card, true)
+}
+
+// syncCardLast4 fetches the live card to store last4 locally without changing
+// local lifecycle status. Used right after issuance, where status is governed
+// by the issue freeze step and the provider may still report activation_pending
+// (and omit last4 until activation completes).
+func syncCardLast4(
+	ctx context.Context,
+	provider cardout.CardProvider,
+	cards cardout.CardRepository,
+	card *domain.VirtualCard,
+) error {
+	_, err := syncCard(ctx, provider, cards, card, false)
+	return err
+}
+
+func syncCard(
+	ctx context.Context,
+	provider cardout.CardProvider,
+	cards cardout.CardRepository,
+	card *domain.VirtualCard,
+	syncStatus bool,
+) (*cardout.ProviderCard, error) {
 	if card == nil || card.ID() == "" || card.ProviderCardID() == "" {
 		slog.ErrorContext(ctx, "cannot refresh card without valid local identifiers")
 		return nil, cardout.ErrStoredCardInvalid
@@ -158,11 +182,12 @@ func refreshCard(
 		return nil, cardout.ErrProviderInvalidResponse
 	}
 
-	changed := status != card.Status()
-	if changed {
+	changed := false
+	if syncStatus && status != card.Status() {
 		if err := card.SyncStatus(status); err != nil {
 			return nil, cardout.ErrProviderInvalidResponse
 		}
+		changed = true
 	}
 	if providerCard.Last4 != "" && providerCard.Last4 != card.Last4() {
 		if err := card.SetLast4(providerCard.Last4); err != nil {

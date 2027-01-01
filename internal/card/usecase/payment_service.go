@@ -134,8 +134,22 @@ func (s *PaymentService) completeOrder(ctx context.Context, order *domain.CardOr
 			if err := card.Freeze(); err != nil {
 				return err
 			}
-			return s.cards.Update(txCtx, card)
+			return updateCardState(txCtx, s.cards, card)
 		}); err != nil {
+			return err
+		}
+	}
+
+	// Fetch the issued card once from the provider to store last4 immediately
+	// instead of leaving it blank until the first card retrieval. Also backfills
+	// cards that were already frozen by an earlier attempt whose last4 sync did
+	// not finish, and skips the provider call once last4 is known. Local status
+	// stays managed by the freeze step above (provider may still report
+	// activation_pending and omit last4 for a short while). GetCard is a provider
+	// call, so it stays outside transactions.
+	if order.Purpose() == domain.PurposeCard && card != nil && card.Last4() == "" &&
+		card.Status() != domain.StatusFailed && card.Status() != domain.StatusClosed {
+		if err := syncCardLast4(ctx, s.provider, s.cards, card); err != nil {
 			return err
 		}
 	}

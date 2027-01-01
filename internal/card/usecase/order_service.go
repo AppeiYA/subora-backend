@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/AppeiYA/subora-backend/internal/card/domain"
 	cardout "github.com/AppeiYA/subora-backend/internal/card/ports/out"
@@ -23,7 +24,7 @@ func ensureProviderPayment(
 		if order.CardID() == nil {
 			return nil, customerrors.NewConflictError("card order has no card")
 		}
-		card, err := cards.GetByID(ctx, order.UserID(), *order.CardID())
+		card, err := getOwnedCard(ctx, cards, order.UserID(), *order.CardID())
 		if err != nil {
 			return nil, err
 		}
@@ -40,7 +41,11 @@ func ensureProviderPayment(
 	if err != nil {
 		return nil, err
 	}
-	if payment.ProviderPaymentID == "" {
+	if payment == nil || payment.ProviderPaymentID == "" {
+		slog.ErrorContext(ctx, "card provider returned payment without id",
+			slog.String("order_id", order.ID()),
+			slog.Bool("nil_payment", payment == nil),
+		)
 		return nil, cardout.ErrProviderUnavailable
 	}
 	if err := order.SetProviderPaymentID(payment.ProviderPaymentID); err != nil {

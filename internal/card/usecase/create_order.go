@@ -52,7 +52,7 @@ func (u *CreateOrderUsecase) Execute(ctx context.Context, req cardin.CreateOrder
 	var card *domain.VirtualCard
 	if req.CardID != "" {
 		var err error
-		card, err = u.cards.GetByID(ctx, req.UserID, req.CardID)
+		card, err = getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 		if err != nil {
 			return nil, err
 		}
