@@ -136,10 +136,17 @@ func mapProviderError(status int, header http.Header, payload []byte) error {
 	case http.StatusPaymentRequired:
 		return cardout.ErrProviderInsufficientBalance
 	case http.StatusNotFound:
-		if code == "PAYMENT_NOT_FOUND" {
+		switch code {
+		case "PAYMENT_NOT_FOUND":
 			return customerrors.NewNotFoundError("payment not found")
+		case "CARD_NOT_FOUND", "":
+			return cardout.ErrProviderCardNotFound
+		default:
+			// Vibed uses code NOT_FOUND for an unknown endpoint path (for
+			// example VIBED_BASE_URL missing /api/v1). Treat that as provider
+			// unavailability, never as proof that the card itself is gone.
+			return cardout.ErrProviderUnavailable
 		}
-		return cardout.ErrProviderCardNotFound
 	case http.StatusConflict:
 		switch code {
 		case "CARD_NOT_ACTIVE":

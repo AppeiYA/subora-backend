@@ -37,6 +37,12 @@ var (
 
 	// ErrProviderBusy is the default busy error without a wait.
 	ErrProviderBusy = customerrors.NewCustomError("card provider is busy, try again later", http.StatusServiceUnavailable)
+
+	// ErrProviderInvalidResponse is returned when the provider answers a card
+	// request with a malformed or inconsistent payload (missing or wrong card
+	// ID, unknown status, invalid last4 or malformed balance). The message is
+	// static and safe to return to clients.
+	ErrProviderInvalidResponse = customerrors.NewCustomError("invalid card provider response", http.StatusBadGateway)
 )
 
 // OnlinePricing is the provider price list for online cards, in int64 cents.

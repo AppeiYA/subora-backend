@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/AppeiYA/subora-backend/internal/card/domain"
 	cardout "github.com/AppeiYA/subora-backend/internal/card/ports/out"
 	shareddomain "github.com/AppeiYA/subora-backend/internal/shared/domain"
 )
@@ -32,13 +33,29 @@ type rawRevealedCard struct {
 }
 
 func (c *Client) GetCard(ctx context.Context, providerCardID string) (*cardout.ProviderCard, error) {
+	if strings.TrimSpace(providerCardID) == "" {
+		return nil, cardout.ErrProviderUnavailable
+	}
 	var raw rawCard
 	if err := c.do(ctx, http.MethodGet, "/cards/"+url.PathEscape(providerCardID), nil, "", &raw); err != nil {
 		return nil, err
 	}
+	// GET /cards/{id} answers a flat card object with its own id. Anything else
+	// (empty body, {}, a wrapped POST /cards envelope, another card's payload)
+	// must not be allowed to overwrite local card state.
+	if raw.ID == "" || raw.ID != providerCardID {
+		return nil, cardout.ErrProviderInvalidResponse
+	}
+	status, ok := normalizeCardStatus(raw.Status, raw.Frozen, raw.ActivationPending)
+	if !ok {
+		return nil, cardout.ErrProviderInvalidResponse
+	}
+	if raw.Last4 != "" && !domain.IsValidLast4(raw.Last4) {
+		return nil, cardout.ErrProviderInvalidResponse
+	}
 	balanceMinor, err := parseOptionalMoney(raw.BalanceUSD)
 	if err != nil {
-		return nil, cardout.ErrProviderUnavailable
+		return nil, cardout.ErrProviderInvalidResponse
 	}
 	currency := raw.Currency
 	if currency == "" {
@@ -46,7 +63,7 @@ func (c *Client) GetCard(ctx context.Context, providerCardID string) (*cardout.P
 	}
 	return &cardout.ProviderCard{
 		ProviderCardID: raw.ID,
-		Status:         normalizeCardStatus(raw.Status, raw.Frozen, raw.ActivationPending),
+		Status:         status,
 		Frozen:         raw.Frozen,
 		Last4:          raw.Last4,
 		BalanceMinor:   balanceMinor,
@@ -76,28 +93,25 @@ func (c *Client) Unfreeze(ctx context.Context, providerCardID, idempotencyKey st
 	return c.do(ctx, http.MethodPost, "/cards/"+url.PathEscape(providerCardID)+"/unfreeze", nil, idempotencyKey, nil)
 }
 
-func normalizeCardStatus(status string, frozen, activationPending bool) string {
+func normalizeCardStatus(status string, frozen, activationPending bool) (string, bool) {
 	if activationPending {
-		return "pending"
+		return "pending", true
 	}
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "active":
 		if frozen {
-			return "frozen"
+			return "frozen", true
 		}
-		return "active"
+		return "active", true
 	case "frozen":
-		return "frozen"
+		return "frozen", true
 	case "pending", "processing", "issuing":
-		return "pending"
+		return "pending", true
 	case "failed", "cancelled", "canceled":
-		return "failed"
+		return "failed", true
 	case "closed":
-		return "closed"
+		return "closed", true
 	default:
-		if frozen {
-			return "frozen"
-		}
-		return "pending"
+		return "", false
 	}
 }

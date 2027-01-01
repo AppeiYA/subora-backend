@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	customerrors "github.com/AppeiYA/subora-backend/internal/shared/infrastructure/errors"
 )
 
 func TestNewVirtualCard(t *testing.T) {
@@ -130,5 +132,76 @@ func TestReconstituteVirtualCard_InvalidStatus(t *testing.T) {
 	_, err := ReconstituteVirtualCard("vcard-1", "usr-1", "provider-card-1", "lost", "", time.Now(), nil)
 	if !errors.Is(err, ErrInvalidStatus) {
 		t.Fatalf("expected ErrInvalidStatus, got %v", err)
+	}
+}
+
+func TestReconstituteVirtualCard_ValidationAndSafeMessages(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	valid, err := ReconstituteVirtualCard("vcard-1", "usr-1", "provider-card-1", "frozen", "4242", now, &now)
+	if err != nil {
+		t.Fatalf("valid reconstitution failed: %v", err)
+	}
+	if valid.UserID() != "usr-1" || valid.Last4() != "4242" || valid.Status() != StatusFrozen {
+		t.Fatalf("reconstituted card = %+v", valid)
+	}
+
+	cases := []struct {
+		name         string
+		id           string
+		userID       string
+		providerID   string
+		status       string
+		last4        string
+		want         error
+		wantCode     int
+		wantSafeText string
+	}{
+		{"empty id", "", "usr-1", "pp_1", "active", "", ErrInvalidID, 500, "internal server error"},
+		{"empty user id", "vcard-1", "", "pp_1", "active", "", ErrUserIDRequired, 400, "user id is required"},
+		{"empty provider card id", "vcard-1", "usr-1", "", "active", "", ErrProviderCardIDRequired, 400, "provider card id is required"},
+		{"unknown status", "vcard-1", "usr-1", "pp_1", "bogus", "", ErrInvalidStatus, 400, "invalid virtual card status"},
+		{"bad last4", "vcard-1", "usr-1", "pp_1", "active", "12a4", ErrInvalidLast4, 400, "last4 must be four digits"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := ReconstituteVirtualCard(tc.id, tc.userID, tc.providerID, tc.status, tc.last4, now, nil)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("error = %v, want %v", err, tc.want)
+			}
+			var ce *customerrors.CustomError
+			if !errors.As(err, &ce) || ce.Code != tc.wantCode || ce.Message != tc.wantSafeText {
+				t.Fatalf("error = %+v, want code %d message %q", ce, tc.wantCode, tc.wantSafeText)
+			}
+		})
+	}
+
+	if ErrInvalidID.Message != "internal server error" {
+		t.Fatalf("ErrInvalidID must never leak internal field details, got %q", ErrInvalidID.Message)
+	}
+}
+
+func TestIsValidLast4(t *testing.T) {
+	t.Parallel()
+
+	for _, ok := range []string{"0000", "4242", "9999"} {
+		if !IsValidLast4(ok) {
+			t.Errorf("IsValidLast4(%q) = false, want true", ok)
+		}
+	}
+	for _, bad := range []string{"", "123", "12345", "12a4", "abcd", "12 4", "\n123", "１２３４", "€12"} {
+		if IsValidLast4(bad) {
+			t.Errorf("IsValidLast4(%q) = true, want false", bad)
+		}
+	}
+
+	card, _ := NewVirtualCard("vcard-1", "usr-1", "provider-card-1")
+	if err := card.SetLast4("4242"); err != nil {
+		t.Fatal(err)
+	}
+	if err := card.SetLast4(""); err != nil || card.Last4() != "" {
+		t.Fatalf("SetLast4(\"\") = %v, last4=%q, want cleared", err, card.Last4())
 	}
 }

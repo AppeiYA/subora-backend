@@ -9,7 +9,7 @@ import (
 var CardIDPrefix = "vcard"
 
 var (
-	ErrInvalidID               = customerrors.NewInternalServerError("empty id in virtual card")
+	ErrInvalidID               = customerrors.NewInternalServerError("internal server error")
 	ErrUserIDRequired          = customerrors.NewBadRequestError("user id is required")
 	ErrProviderCardIDRequired  = customerrors.NewBadRequestError("provider card id is required")
 	ErrInvalidStatus           = customerrors.NewBadRequestError("invalid virtual card status")
@@ -91,6 +91,9 @@ func ReconstituteVirtualCard(
 	if id == "" {
 		return nil, ErrInvalidID
 	}
+	if userID == "" {
+		return nil, ErrUserIDRequired
+	}
 	if providerCardID == "" {
 		return nil, ErrProviderCardIDRequired
 	}
@@ -123,19 +126,27 @@ func (c *VirtualCard) Last4() string          { return c.last4 }
 func (c *VirtualCard) CreatedAt() time.Time   { return c.createdAt }
 func (c *VirtualCard) UpdatedAt() *time.Time  { return c.updatedAt }
 
+// IsValidLast4 reports whether last4 is exactly four ASCII digits.
+func IsValidLast4(last4 string) bool {
+	if len(last4) != 4 {
+		return false
+	}
+	for _, ch := range last4 {
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // SetLast4 stores the last four card digits. An empty value clears them.
 func (c *VirtualCard) SetLast4(last4 string) error {
 	if last4 == "" {
 		c.last4 = ""
 		return nil
 	}
-	if len(last4) != 4 {
+	if !IsValidLast4(last4) {
 		return ErrInvalidLast4
-	}
-	for _, ch := range last4 {
-		if ch < '0' || ch > '9' {
-			return ErrInvalidLast4
-		}
 	}
 	c.last4 = last4
 	return nil

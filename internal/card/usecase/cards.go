@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/AppeiYA/subora-backend/internal/card/domain"
 	cardin "github.com/AppeiYA/subora-backend/internal/card/ports/in"
@@ -57,20 +58,44 @@ func (u *ListCardsUsecase) Execute(ctx context.Context, req cardin.ListCardsRequ
 	}
 	cards, err := u.cards.ListByUserID(ctx, req.UserID)
 	if err != nil {
-		return nil, err
+		if errors.Is(err, cardout.ErrCardLookupFailed) {
+			return nil, cardout.ErrCardLookupFailed
+		}
+		if errors.Is(err, cardout.ErrStoredCardInvalid) {
+			return nil, cardout.ErrStoredCardInvalid
+		}
+		slog.ErrorContext(ctx, "unexpected card list error",
+			slog.String("user_id", req.UserID),
+			slog.String("error.message", err.Error()),
+		)
+		return nil, cardout.ErrCardLookupFailed
 	}
 
 	items := make([]cardin.CardResponse, 0, len(cards))
 	for _, card := range cards {
+		if card == nil {
+			slog.ErrorContext(ctx, "card list contained nil card")
+			return nil, cardout.ErrStoredCardInvalid
+		}
+		if card.UserID() != req.UserID {
+			continue
+		}
 		if card.Status() == domain.StatusFailed || card.Status() == domain.StatusClosed {
 			items = append(items, toCardResponse(card, 0))
 			continue
 		}
+		if card.ProviderCardID() == "" {
+			slog.ErrorContext(ctx, "stored virtual card has empty provider card id",
+				slog.String("card_id", card.ID()),
+			)
+			return nil, cardout.ErrStoredCardInvalid
+		}
 		providerCard, err := refreshCard(ctx, u.provider, u.cards, card)
 		if err != nil {
 			if errors.Is(err, cardout.ErrProviderCardNotFound) {
-				_ = card.Fail()
-				_ = u.cards.Update(ctx, card)
+				if failErr := failAndSaveCard(ctx, u.cards, card); failErr != nil {
+					return nil, failErr
+				}
 				items = append(items, toCardResponse(card, 0))
 				continue
 			}
@@ -97,7 +122,7 @@ func (u *GetCardUsecase) Execute(ctx context.Context, req cardin.GetCardRequest)
 	if req.UserID == "" {
 		return nil, customerrors.NewUnauthorizedError("authenticated user is required")
 	}
-	card, err := u.cards.GetByID(ctx, req.UserID, req.CardID)
+	card, err := getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 	if err != nil {
 		return nil, err
 	}
@@ -108,8 +133,9 @@ func (u *GetCardUsecase) Execute(ctx context.Context, req cardin.GetCardRequest)
 	providerCard, err := refreshCard(ctx, u.provider, u.cards, card)
 	if err != nil {
 		if errors.Is(err, cardout.ErrProviderCardNotFound) {
-			_ = card.Fail()
-			_ = u.cards.Update(ctx, card)
+			if failErr := failAndSaveCard(ctx, u.cards, card); failErr != nil {
+				return nil, failErr
+			}
 			resp := toCardResponse(card, 0)
 			return &resp, nil
 		}
@@ -135,7 +161,7 @@ func (u *FreezeCardUsecase) Execute(ctx context.Context, req cardin.GetCardReque
 	if req.UserID == "" {
 		return nil, customerrors.NewUnauthorizedError("authenticated user is required")
 	}
-	card, err := u.cards.GetByID(ctx, req.UserID, req.CardID)
+	card, err := getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +177,7 @@ func (u *FreezeCardUsecase) Execute(ctx context.Context, req cardin.GetCardReque
 		if err := card.Freeze(); err != nil {
 			return nil, err
 		}
-		if err := u.cards.Update(ctx, card); err != nil {
+		if err := updateCardState(ctx, u.cards, card); err != nil {
 			return nil, err
 		}
 	}
@@ -180,7 +206,7 @@ func (u *UnfreezeCardUsecase) Execute(ctx context.Context, req cardin.GetCardReq
 	if req.UserID == "" {
 		return nil, customerrors.NewUnauthorizedError("authenticated user is required")
 	}
-	card, err := u.cards.GetByID(ctx, req.UserID, req.CardID)
+	card, err := getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +229,7 @@ func (u *UnfreezeCardUsecase) Execute(ctx context.Context, req cardin.GetCardReq
 	if err := card.Unfreeze(); err != nil {
 		return nil, err
 	}
-	if err := u.cards.Update(ctx, card); err != nil {
+	if err := updateCardState(ctx, u.cards, card); err != nil {
 		return nil, err
 	}
 
@@ -231,7 +257,7 @@ func (u *RevealCardUsecase) Execute(ctx context.Context, req cardin.RevealCardRe
 	if req.UserID == "" {
 		return nil, customerrors.NewUnauthorizedError("authenticated user is required")
 	}
-	card, err := u.cards.GetByID(ctx, req.UserID, req.CardID)
+	card, err := getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +293,7 @@ func (u *ListCodesUsecase) Execute(ctx context.Context, req cardin.ListCodesRequ
 	if req.UserID == "" {
 		return nil, customerrors.NewUnauthorizedError("authenticated user is required")
 	}
-	card, err := u.cards.GetByID(ctx, req.UserID, req.CardID)
+	card, err := getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +334,7 @@ func (u *ListTransactionsUsecase) Execute(ctx context.Context, req cardin.ListTr
 	if req.UserID == "" {
 		return nil, customerrors.NewUnauthorizedError("authenticated user is required")
 	}
-	card, err := u.cards.GetByID(ctx, req.UserID, req.CardID)
+	card, err := getOwnedCard(ctx, u.cards, req.UserID, req.CardID)
 	if err != nil {
 		return nil, err
 	}
