@@ -241,6 +241,8 @@ The migration command can use the same `DB_HOST`, `DB_PORT`, `DB_USER`,
 `DB_PASSWORD`, `DB_NAME`, `DB_SSL_MODE` and optional `DB_CA_CERT` environment
 variables as the API. Set these on the hosting platform and run
 `/app/migrate -path /app/migrations up` as its release/pre-deploy command.
+The Docker image includes this executable; configure it as the release command,
+not the API service's start command. The image's default command starts the API.
 `DB_SSL_MODE` is commonly `require` for hosted databases; some providers need
 `verify-full` with a CA file.
 
