@@ -26,13 +26,13 @@ COPY --chown=app:app migrations ./migrations
 
 USER app
 
-EXPOSE 8080
+EXPOSE 8000
 
-# Use the same port resolution as the app: SERVER_PORT, then PORT, then 8080.
+# Use the same port resolution as the app: SERVER_PORT, then PORT, then 8000.
 HEALTHCHECK --interval=30s \
     --timeout=5s \
     --retries=3 \
-    CMD sh -c 'port="${SERVER_PORT:-${PORT:-8080}}"; port="${port#:}"; wget -q -O /dev/null "http://localhost:${port}/api/healthz" || exit 1'
+    CMD sh -c 'port="${SERVER_PORT:-${PORT:-8000}}"; port="${port#:}"; wget -q -O /dev/null "http://localhost:${port}/api/healthz" || exit 1'
 
 # The API is the default command. Override the entrypoint with ./migrate to
 # run migrations, for example: ./migrate -path /app/migrations up

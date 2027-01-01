@@ -1,7 +1,7 @@
 package config
 
 type APIConfig struct {
-	BaseURL string // e.g. "/api/v1" or "http://localhost:8080"
+	BaseURL string // e.g. "/api/v1" or "http://localhost:8000"
 }
 
 func LoadAPIConfig() (*APIConfig, error) {

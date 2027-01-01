@@ -81,7 +81,7 @@ func testConfig(suite *testutil.Suite, vibedBaseURL string) *config.Config {
 		API:    config.APIConfig{BaseURL: "/api/v1"},
 		DB:     suite.Database.Config,
 		Redis:  suite.Redis.Config,
-		Server: config.ServerConfig{Address: ":8080"},
+		Server: config.ServerConfig{Address: ":8000"},
 		JWT: config.JWTConfig{
 			Secret:          "subora-integration-test-secret-that-is-long-enough",
 			Issuer:          "subora",
