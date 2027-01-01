@@ -13,12 +13,16 @@ type ServerConfig struct {
 	IdleTimeout  time.Duration
 }
 
-// loadServerAddress returns SERVER_PORT when it is set. Otherwise it uses
-// ":" + PORT, which is what hosting platforms usually provide. When neither
-// is set it uses ":8000".
+// loadServerAddress returns SERVER_PORT when it is set. A port-only value is
+// prefixed with ":"; otherwise it uses ":" + PORT. When neither is set it
+// uses ":8000".
 func loadServerAddress() string {
 	if address, ok := os.LookupEnv("SERVER_PORT"); ok && strings.TrimSpace(address) != "" {
-		return strings.TrimSpace(address)
+		address = strings.TrimSpace(address)
+		if !strings.Contains(address, ":") {
+			return ":" + address
+		}
+		return address
 	}
 	if port, ok := os.LookupEnv("PORT"); ok && strings.TrimSpace(port) != "" {
 		port = strings.TrimSpace(port)
