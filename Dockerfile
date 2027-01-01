@@ -34,6 +34,6 @@ HEALTHCHECK --interval=30s \
     --retries=3 \
     CMD sh -c 'port="${SERVER_PORT:-${PORT:-8000}}"; port="${port#:}"; wget -q -O /dev/null "http://localhost:${port}/api/healthz" || exit 1'
 
-# The API is the default command. Override the entrypoint with ./migrate to
-# run migrations, for example: ./migrate -path /app/migrations up
-ENTRYPOINT ["./api"]
+# The API is the default command. Platforms can override it with /app/migrate
+# to run migrations, for example: /app/migrate -path /app/migrations up.
+CMD ["./api"]
