@@ -52,6 +52,19 @@ func TestLoadServerConfig_Address(t *testing.T) {
 			t.Fatalf("Address = %q, want :9090", cfg.Address)
 		}
 	})
+
+	t.Run("prefixes a port-only SERVER_PORT", func(t *testing.T) {
+		t.Setenv("SERVER_PORT", "8000")
+		clearEnv(t, "PORT")
+
+		cfg, err := LoadServerConfig()
+		if err != nil {
+			t.Fatalf("LoadServerConfig: %v", err)
+		}
+		if cfg.Address != ":8000" {
+			t.Fatalf("Address = %q, want :8000", cfg.Address)
+		}
+	})
 }
 
 func TestLoadFrontendConfig_DefaultBaseURL(t *testing.T) {

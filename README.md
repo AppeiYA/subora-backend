@@ -265,7 +265,8 @@ itself does not run migrations on start.
 make run
 ```
 
-The server listens on `:8000` by default. If `SERVER_PORT` is unset, it uses
+The server listens on `:8000` by default. `SERVER_PORT` accepts either a port
+such as `8000` or a listen address such as `:8000`; if unset, the server uses
 `":" + PORT`, which hosting platforms usually set. The Docker health check
 tests the same port. Check it:
 
