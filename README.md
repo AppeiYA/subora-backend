@@ -237,10 +237,15 @@ make migrate-up MIGRATE_DATABASE_URL="postgres://user:pass@localhost:5432/subora
 
 #### Migrations against a hosted database
 
-Use the connection URL from your hosting provider and enable TLS. Most hosted
-PostgreSQL providers need `sslmode=require` (some need `verify-full` with a CA
-file). Keep the URL in an environment variable or in your shell only. Do not
-commit it.
+The migration command can use the same `DB_HOST`, `DB_PORT`, `DB_USER`,
+`DB_PASSWORD`, `DB_NAME`, `DB_SSL_MODE` and optional `DB_CA_CERT` environment
+variables as the API. Set these on the hosting platform and run
+`/app/migrate -path /app/migrations up` as its release/pre-deploy command.
+`DB_SSL_MODE` is commonly `require` for hosted databases; some providers need
+`verify-full` with a CA file.
+
+Alternatively, pass a provider connection URL through `MIGRATE_DATABASE_URL`.
+Keep it in an environment variable or in your shell only. Do not commit it.
 
 ```bash
 export MIGRATE_DATABASE_URL="postgres://USER:PASSWORD@HOST:5432/DBNAME?sslmode=require"

@@ -1,5 +1,6 @@
 // Command migrate applies the plain SQL migrations in migrations/ with
-// golang-migrate.
+// golang-migrate. It uses MIGRATE_DATABASE_URL when set, otherwise it builds
+// a connection URL from the DB_* environment variables.
 //
 //	go run ./cmd/migrate -path migrations -database "$MIGRATE_DATABASE_URL" up
 //	go run ./cmd/migrate -path migrations -database "$MIGRATE_DATABASE_URL" down
@@ -9,16 +10,24 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+
+	"github.com/AppeiYA/subora-backend/internal/shared/infrastructure/config"
 )
 
 func main() {
 	path := flag.String("path", "migrations", "directory that holds the migration files")
-	databaseURL := flag.String("database", os.Getenv("MIGRATE_DATABASE_URL"), "PostgreSQL connection URL")
+	databaseURL := flag.String(
+		"database",
+		os.Getenv("MIGRATE_DATABASE_URL"),
+		"PostgreSQL connection URL (defaults to MIGRATE_DATABASE_URL, then DB_* environment variables)",
+	)
 	flag.Parse()
 
 	command := flag.Arg(0)
@@ -26,8 +35,12 @@ func main() {
 		command = "up"
 	}
 	if *databaseURL == "" {
-		fmt.Fprintln(os.Stderr, "database URL is required: pass -database or set MIGRATE_DATABASE_URL")
-		os.Exit(1)
+		dbConfig, err := config.LoadDBConfig()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "load database config: %v\n", err)
+			os.Exit(1)
+		}
+		*databaseURL = databaseURLFromConfig(*dbConfig)
 	}
 
 	m, err := migrate.New("file://"+*path, *databaseURL)
@@ -62,4 +75,24 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("migrate %s: ok\n", command)
+}
+
+func databaseURLFromConfig(cfg config.DBConfig) string {
+	dbName := "/" + cfg.Name
+	connectionURL := url.URL{
+		Scheme:  "postgres",
+		User:    url.UserPassword(cfg.User, cfg.Password),
+		Host:    net.JoinHostPort(cfg.Host, cfg.Port),
+		Path:    dbName,
+		RawPath: "/" + url.PathEscape(cfg.Name),
+	}
+
+	query := url.Values{}
+	query.Set("sslmode", cfg.SSLMode)
+	if cfg.SSLRootCert != "" {
+		query.Set("sslrootcert", cfg.SSLRootCert)
+	}
+	connectionURL.RawQuery = query.Encode()
+
+	return connectionURL.String()
 }
