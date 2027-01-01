@@ -14,7 +14,7 @@ func clearEnv(t *testing.T, key string) {
 }
 
 func TestLoadServerConfig_Address(t *testing.T) {
-	t.Run("defaults to :8080 when both are unset", func(t *testing.T) {
+	t.Run("defaults to :8000 when both are unset", func(t *testing.T) {
 		clearEnv(t, "SERVER_PORT")
 		clearEnv(t, "PORT")
 
@@ -22,8 +22,8 @@ func TestLoadServerConfig_Address(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadServerConfig: %v", err)
 		}
-		if cfg.Address != ":8080" {
-			t.Fatalf("Address = %q, want :8080", cfg.Address)
+		if cfg.Address != ":8000" {
+			t.Fatalf("Address = %q, want :8000", cfg.Address)
 		}
 	})
 

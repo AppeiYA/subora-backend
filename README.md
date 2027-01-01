@@ -265,35 +265,35 @@ itself does not run migrations on start.
 make run
 ```
 
-The server listens on `:8080` by default. If `SERVER_PORT` is unset, it uses
+The server listens on `:8000` by default. If `SERVER_PORT` is unset, it uses
 `":" + PORT`, which hosting platforms usually set. The Docker health check
 tests the same port. Check it:
 
 ```bash
-curl http://localhost:8080/api/healthz
+curl http://localhost:8000/api/healthz
 ```
 
 ### 6. Try the flow with curl
 
 ```bash
 # Register
-curl -s -X POST http://localhost:8080/api/v1/auth/register \
+curl -s -X POST http://localhost:8000/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"Password123$"}'
 
 # Log in and copy access_token
-curl -s -X POST http://localhost:8080/api/v1/auth/login \
+curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"ada@example.com","password":"Password123$"}'
 
 # Add a subscription
-curl -s -X POST http://localhost:8080/api/v1/subscriptions \
+curl -s -X POST http://localhost:8000/api/v1/subscriptions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <access_token>" \
   -d '{"name":"Streaming Plan","amount_minor":1999,"currency":"USD","billing_cycle":"monthly","next_billing_date":"2027-01-15","is_trial":false}'
 
 # List subscriptions
-curl -s http://localhost:8080/api/v1/subscriptions \
+curl -s http://localhost:8000/api/v1/subscriptions \
   -H "Authorization: Bearer <access_token>"
 ```
 
@@ -366,14 +366,14 @@ Compose starts four services in order:
 - `redis` - Redis 7 on port 6379.
 - `migrate` - runs `/app/migrate -path /app/migrations up` once and exits.
   It must finish with code 0 before the API starts.
-- `api` - the API on `http://localhost:8080` (change the host port with
+- `api` - the API on `http://localhost:8000` (change the host port with
   `API_PORT` in `.env`). It waits for the health checks of Postgres and Redis
   and for the migration step.
 
 3. Check the API:
 
 ```bash
-curl http://localhost:8080/api/healthz
+curl http://localhost:8000/api/healthz
 ```
 
 The API container has a health check on the same endpoint. To see logs or stop:
@@ -396,7 +396,7 @@ docker compose run --rm migrate -path /app/migrations down
 
 ```bash
 docker build -t subora-backend .
-docker run --rm -p 8080:8080 --env-file .env subora-backend
+docker run --rm -p 8000:8000 --env-file .env subora-backend
 ```
 
 The container expects PostgreSQL and Redis to be reachable from the container
@@ -442,7 +442,7 @@ With the API running with a `vbd_test_` key and `APP_ENV` other than
 `production`:
 
 ```bash
-BASE_URL=http://localhost:8080 ./scripts/sandbox_flow.sh
+BASE_URL=http://localhost:8000 ./scripts/sandbox_flow.sh
 ```
 
 The script registers a user, creates an order, pays it with

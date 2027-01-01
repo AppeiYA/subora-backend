@@ -15,7 +15,7 @@ type ServerConfig struct {
 
 // loadServerAddress returns SERVER_PORT when it is set. Otherwise it uses
 // ":" + PORT, which is what hosting platforms usually provide. When neither
-// is set it uses ":8080".
+// is set it uses ":8000".
 func loadServerAddress() string {
 	if address, ok := os.LookupEnv("SERVER_PORT"); ok && strings.TrimSpace(address) != "" {
 		return strings.TrimSpace(address)
@@ -27,7 +27,7 @@ func loadServerAddress() string {
 		}
 		return ":" + port
 	}
-	return ":8080"
+	return ":8000"
 }
 
 func LoadServerConfig() (*ServerConfig, error) {
