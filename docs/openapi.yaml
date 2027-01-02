@@ -275,7 +275,10 @@ paths:
       summary: Get an order and reconcile it with the provider
       description: |
         Returns the local order state. If the provider payment was not created
-        yet, the server retries creation with the saved idempotency key.
+        yet, the server retries creation with the saved idempotency key. While
+        the order is not final, the response also includes the provider payment
+        fields (checkout_url, pay_address, pay_amount, pay_amount_minor,
+        pay_currency, pay_network, expires_at).
       parameters:
         - $ref: "#/components/parameters/IdPath"
       responses:
@@ -818,6 +821,24 @@ components:
           type: string
           enum: [pending, waiting, paid, processing, completed, failed, expired, underpaid]
         card_id: { type: string, nullable: true }
+        checkout_url:
+          type: string
+          description: Present while the order is not final, when the provider returns one.
+        pay_address:
+          type: string
+          description: Present while the order is not final.
+        pay_amount:
+          type: string
+          description: Present while the order is not final. Decimal USD string, no floats.
+          example: "20.53"
+        pay_amount_minor:
+          type: integer
+          format: int64
+          description: Present while the order is not final. Same amount to pay in cents.
+          example: 2053
+        pay_currency: { type: string, example: USDC }
+        pay_network: { type: string, example: Solana }
+        expires_at: { type: string, format: date-time }
     OrderStatusEnvelope:
       type: object
       properties:
