@@ -58,7 +58,7 @@ func (u *PayOrderUsecase) Execute(ctx context.Context, req cardin.PayOrderReques
 	if err := u.payments.ApplyPayment(ctx, order, payment); err != nil {
 		return nil, err
 	}
-	return toOrderStatusResponse(order), nil
+	return toOrderStatusResponse(order, nil), nil
 }
 
 type SandboxTransactionUsecase struct {

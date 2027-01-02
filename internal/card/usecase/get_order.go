@@ -57,5 +57,5 @@ func (u *GetOrderUsecase) Execute(ctx context.Context, req cardin.GetOrderReques
 	if err := u.payments.ApplyPayment(ctx, order, payment); err != nil {
 		return nil, err
 	}
-	return toOrderStatusResponse(order), nil
+	return toOrderStatusResponse(order, payment), nil
 }

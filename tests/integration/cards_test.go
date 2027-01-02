@@ -487,6 +487,59 @@ func TestCardIsolationBetweenUsers(t *testing.T) {
 	}
 }
 
+func TestGetCardOrderReturnsPaymentFieldsUntilFinal(t *testing.T) {
+	resetState(t)
+
+	tokensA := mustRegisterAndLogin(t, "User A", "user-a@example.com")
+	tokensB := mustRegisterAndLogin(t, "User B", "user-b@example.com")
+
+	status, _, resp := sendJSON(t, env.router, http.MethodPost, "/api/v1/cards/orders", map[string]any{"amount_minor": 1000}, tokensA.AccessToken)
+	if status != http.StatusCreated {
+		t.Fatalf("create order: status = %d, want 201; message = %q", status, resp.Message)
+	}
+	var created orderData
+	decodeData(t, resp, &created)
+
+	status, _, resp = sendJSON(t, env.router, http.MethodGet, "/api/v1/cards/orders/"+created.ID, nil, tokensA.AccessToken)
+	if status != http.StatusOK {
+		t.Fatalf("get order: status = %d, want 200; message = %q", status, resp.Message)
+	}
+	var fetched orderData
+	decodeData(t, resp, &fetched)
+	if fetched.Status == "completed" || fetched.Status == "failed" || fetched.Status == "expired" || fetched.Status == "underpaid" {
+		t.Fatalf("unpaid order status = %q, want non-final", fetched.Status)
+	}
+	if fetched.CheckoutURL != created.CheckoutURL || fetched.PayAddress != created.PayAddress ||
+		fetched.PayAmount != created.PayAmount || fetched.PayAmountMinor != created.PayAmountMinor ||
+		fetched.PayCurrency != created.PayCurrency || fetched.PayNetwork != created.PayNetwork ||
+		fetched.ExpiresAt != created.ExpiresAt {
+		t.Fatalf("fetched payment fields = %+v, want match creation %+v", fetched, created)
+	}
+
+	status, _, resp = sendJSON(t, env.router, http.MethodGet, "/api/v1/cards/orders/"+created.ID, nil, tokensB.AccessToken)
+	if status != http.StatusNotFound {
+		t.Fatalf("other user get order: status = %d, want 404; message = %q", status, resp.Message)
+	}
+
+	status, _, resp = sendJSON(t, env.router, http.MethodPost, "/api/v1/dev/cards/orders/"+created.ID+"/pay", nil, tokensA.AccessToken)
+	if status != http.StatusOK {
+		t.Fatalf("sandbox pay order: status = %d, want 200; message = %q", status, resp.Message)
+	}
+	status, _, resp = sendJSON(t, env.router, http.MethodGet, "/api/v1/cards/orders/"+created.ID, nil, tokensA.AccessToken)
+	if status != http.StatusOK {
+		t.Fatalf("get final order: status = %d, want 200; message = %q", status, resp.Message)
+	}
+	var final orderData
+	decodeData(t, resp, &final)
+	if final.Status != "completed" {
+		t.Fatalf("final order status = %q, want completed", final.Status)
+	}
+	if final.CheckoutURL != "" || final.PayAddress != "" || final.PayAmount != "" ||
+		final.PayCurrency != "" || final.PayNetwork != "" || final.ExpiresAt != "" {
+		t.Fatalf("final order payment fields = %+v, want omitted", final)
+	}
+}
+
 func TestCardOrderValidationSavesNothing(t *testing.T) {
 	resetState(t)
 

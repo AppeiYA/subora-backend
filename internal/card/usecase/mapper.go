@@ -34,10 +34,20 @@ func toOrderResponse(order *domain.CardOrder, payment *cardout.ProviderPayment) 
 	return resp
 }
 
-func toOrderStatusResponse(order *domain.CardOrder) *cardin.OrderStatusResponse {
-	return &cardin.OrderStatusResponse{
+func toOrderStatusResponse(order *domain.CardOrder, payment *cardout.ProviderPayment) *cardin.OrderStatusResponse {
+	resp := &cardin.OrderStatusResponse{
 		ID:     order.ID(),
 		Status: order.Status().Value(),
 		CardID: order.CardID(),
 	}
+	if payment != nil && !order.Status().IsFinal() {
+		resp.CheckoutURL = payment.CheckoutURL
+		resp.PayAddress = payment.PayAddress
+		resp.PayAmountMinor = payment.PayAmountMinor
+		resp.PayAmount = shareddomain.FormatDecimalUSD(payment.PayAmountMinor)
+		resp.PayCurrency = payment.PayCurrency
+		resp.PayNetwork = payment.PayNetwork
+		resp.ExpiresAt = payment.ExpiresAt
+	}
+	return resp
 }
